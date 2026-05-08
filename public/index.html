@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChromeCaster</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:#0d0f14;--surface:#151820;--surface2:#1c2030;--border:#252a3a;
+      --accent:#4f8ef7;--accent2:#7c5bf5;--success:#3dd68c;
+      --warning:#f5a623;--danger:#f75f5f;--text:#e8ecf5;--text2:#8891a8;--text3:#555f7a;
+      --radius:10px;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center}
+    header{width:100%;padding:16px 28px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);background:var(--surface)}
+    .logo{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600}
+    .logo-icon{width:30px;height:30px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:15px}
+    .status-badge{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text2);font-family:'DM Mono',monospace}
+    .status-dot{width:7px;height:7px;border-radius:50%;background:var(--text3);transition:background .3s}
+    .status-dot.connecting{background:var(--warning);animation:pulse 1s infinite}
+    .status-dot.casting{background:var(--success)}
+    .status-dot.paused{background:var(--accent)}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+    main{width:100%;max-width:820px;padding:24px 20px;display:flex;flex-direction:column;gap:16px}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+    .card-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text3)}
+    .step{background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-size:10px}
+    .card-body{padding:14px 16px}
+    .device-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:10px}
+    .device-card{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:9px}
+    .device-card:hover{border-color:var(--accent)}
+    .device-card.selected{border-color:var(--accent);background:rgba(79,142,247,.1)}
+    .device-name{font-size:13px;font-weight:500}
+    .device-ip{font-size:11px;color:var(--text3);font-family:'DM Mono',monospace;margin-top:1px}
+    .empty-state{text-align:center;padding:22px;color:var(--text3);font-size:13px}
+    .section-label{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);font-weight:600;margin-bottom:5px}
+    .file-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    input,select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:7px;padding:8px 11px;font-size:13px;color:var(--text);font-family:'DM Sans',sans-serif;outline:none;transition:border-color .15s;-webkit-appearance:none}
+    input:focus,select:focus{border-color:var(--accent)}
+    select option{background:var(--surface2)}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border-radius:7px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid transparent;transition:all .15s;font-family:'DM Sans',sans-serif;white-space:nowrap}
+    .btn:disabled{opacity:.4;cursor:not-allowed}
+    .btn-primary{background:var(--accent);color:#fff}
+    .btn-primary:hover:not(:disabled){background:#6fa0ff}
+    .btn-ghost{background:var(--surface2);border-color:var(--border);color:var(--text2)}
+    .btn-ghost:hover:not(:disabled){border-color:var(--accent);color:var(--text)}
+    .btn-warning{background:rgba(245,166,35,.15);border-color:rgba(245,166,35,.35);color:var(--warning)}
+    .btn-warning:hover:not(:disabled){background:rgba(245,166,35,.25)}
+    .btn-danger{background:rgba(247,95,95,.12);border-color:rgba(247,95,95,.3);color:var(--danger)}
+    .btn-success{background:var(--success);color:#0d0f14}
+    .btn-success:hover:not(:disabled){background:#5beaa8}
+    .btn-lg{padding:12px 22px;font-size:15px;border-radius:9px;width:100%;margin-top:4px}
+    /* IP info box */
+    .ip-info{background:var(--surface2);border:1px solid var(--border);border-radius:7px;padding:10px 12px;font-size:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .ip-info code{font-family:'DM Mono',monospace;color:var(--accent);background:rgba(79,142,247,.1);padding:2px 7px;border-radius:4px}
+    .ip-warn{background:rgba(245,166,35,.08);border-color:rgba(245,166,35,.3);color:var(--text2)}
+    /* MKV */
+    .mkv-notice{font-size:12px;color:var(--warning);margin-top:6px;display:none}
+    .transcode-box{background:var(--surface2);border:1px solid rgba(245,166,35,.3);border-radius:8px;padding:13px;display:none;margin-top:8px}
+    .transcode-box.active{display:block}
+    .tc-label{font-size:12px;color:var(--text2);margin-bottom:7px;display:flex;justify-content:space-between}
+    .tc-bar-track{height:5px;background:var(--border);border-radius:99px;overflow:hidden}
+    .tc-bar-fill{height:100%;background:linear-gradient(90deg,var(--warning),#ffcc55);border-radius:99px;width:0%;transition:width .4s ease}
+    /* Sub tracks */
+    .sub-tracks{display:flex;flex-direction:column;gap:5px;margin-top:6px}
+    .sub-track-item{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:13px;transition:border-color .15s}
+    .sub-track-item:hover{border-color:var(--accent)}
+    .sub-track-item.selected{border-color:var(--accent);background:rgba(79,142,247,.08)}
+    .sub-track-item input[type=radio]{accent-color:var(--accent);width:13px;height:13px;flex-shrink:0}
+    .sub-lang{font-family:'DM Mono',monospace;font-size:11px;color:var(--text3);margin-left:auto}
+    /* Player */
+    .player{display:flex;flex-direction:column;gap:13px}
+    .now-playing{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;align-items:center;gap:11px}
+    .np-thumb{width:44px;height:44px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
+    .np-title{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .np-sub{font-size:12px;color:var(--text3);margin-top:2px}
+    .np-device{font-size:12px;color:var(--accent);white-space:nowrap;margin-left:auto}
+    .progress-container{display:flex;align-items:center;gap:9px}
+    .time{font-family:'DM Mono',monospace;font-size:11px;color:var(--text3);min-width:36px}
+    .progress-track{flex:1;height:4px;background:var(--surface2);border-radius:99px;cursor:pointer;position:relative}
+    .progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px;width:0%;transition:width .5s linear;pointer-events:none}
+    .progress-thumb{position:absolute;top:50%;width:11px;height:11px;background:#fff;border-radius:50%;transform:translate(-50%,-50%);left:0%;opacity:0;transition:left .5s linear;pointer-events:none}
+    .progress-track:hover .progress-thumb{opacity:1}
+    .controls-row{display:flex;align-items:center;justify-content:center;gap:9px}
+    .btn-control{width:36px;height:36px;border-radius:50%;background:var(--surface2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;transition:all .15s;color:var(--text)}
+    .btn-control:hover{border-color:var(--accent)}
+    .btn-control.play-pause{width:48px;height:48px;background:var(--accent);border-color:transparent;font-size:18px}
+    .btn-control.play-pause:hover{background:#6fa0ff}
+    .volume-row{display:flex;align-items:center;gap:9px}
+    .volume-icon{font-size:14px;color:var(--text3)}
+    input[type=range]{flex:1;-webkit-appearance:none;height:4px;background:var(--surface2);border:none;border-radius:99px;padding:0;cursor:pointer}
+    input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;background:var(--accent);border-radius:50%;cursor:pointer}
+    .log{font-family:'DM Mono',monospace;font-size:11px;color:var(--text3);max-height:80px;overflow-y:auto;line-height:1.7}
+    .log .entry{display:flex;gap:7px}
+    .log .ts{color:var(--text3);flex-shrink:0}
+    .log .msg{color:var(--text2)}
+    .log .msg.ok{color:var(--success)}
+    .log .msg.err{color:var(--danger)}
+    .log .msg.info{color:var(--accent)}
+    .log .msg.warn{color:var(--warning)}
+    .row{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+    .row.center{align-items:center}
+    .row.end{justify-content:flex-end}
+    hr{border:none;border-top:1px solid var(--border);margin:4px 0}
+    .drop-hint{font-size:12px;color:var(--text3);line-height:1.6;background:var(--surface2);border-radius:7px;padding:9px 12px;border:1px dashed var(--border)}
+    .drop-hint strong{color:var(--text2)}
+    #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(60px);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 16px;font-size:13px;transition:transform .3s ease;z-index:100;max-width:380px;text-align:center}
+    #toast.show{transform:translateX(-50%) translateY(0)}
+    #toast.ok{border-color:var(--success);color:var(--success)}
+    #toast.err{border-color:var(--danger);color:var(--danger)}
+    #toast.warn{border-color:var(--warning);color:var(--warning)}
+    .spin{display:inline-block;animation:spin .8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @media(max-width:600px){.file-row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="logo"><div class="logo-icon">📡</div>ChromeCaster</div>
+  <div class="status-badge">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Inactivo</span>
+  </div>
+</header>
+<main>
+
+  <!-- IP info -->
+  <div class="ip-info" id="ipInfoBox">
+    <span>🌐 IP detectada:</span>
+    <code id="ipDisplay">cargando…</code>
+    <span style="color:var(--text3);font-size:11px">El Chromecast usa esta IP para acceder al video</span>
+    <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px;margin-left:auto" onclick="toggleIpOverride()">Cambiar IP</button>
+  </div>
+  <div id="ipOverrideBox" style="display:none">
+    <div class="ip-info ip-warn">
+      ⚠ Si el video no carga, ingresá manualmente la IP de tu PC en la red Wi-Fi.
+      <div class="row center" style="margin-top:8px;width:100%">
+        <input type="text" id="ipOverride" placeholder="ej: 192.168.1.50" style="max-width:180px">
+        <button class="btn btn-primary" style="padding:7px 12px" onclick="saveIpOverride()">Usar esta IP</button>
+        <button class="btn btn-ghost" style="padding:7px 12px" onclick="clearIpOverride()">Restaurar auto</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PASO 1: Dispositivo -->
+  <div class="card">
+    <div class="card-header">Dispositivo Chromecast <span class="step">Paso 1</span></div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+      <div class="row center">
+        <button class="btn btn-ghost" id="btnDiscover" onclick="discoverDevices()">🔍 Buscar dispositivos</button>
+        <span style="font-size:12px;color:var(--text3)">o IP manual:</span>
+        <input type="text" id="manualIp" placeholder="192.168.1.25" style="max-width:150px">
+        <button class="btn btn-ghost" onclick="addManualDevice()">+ Agregar</button>
+      </div>
+      <div class="device-grid" id="deviceGrid">
+        <div class="empty-state">Buscá dispositivos o ingresá la IP</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PASO 2: Archivos -->
+  <div class="card">
+    <div class="card-header">Archivos <span class="step">Paso 2</span></div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:11px">
+      <div class="drop-hint">📁 Copiá archivos a la carpeta <strong>media/</strong>. Soporta <strong>MP4</strong>, <strong>MKV</strong> (con subs embebidos), <strong>AVI</strong> y <strong>.srt</strong> externos.</div>
+      <div class="row center">
+        <button class="btn btn-ghost" onclick="loadFiles()">↻ Refrescar</button>
+        <span id="fileCount" style="font-size:12px;color:var(--text3)"></span>
+      </div>
+      <div>
+        <div class="section-label">📹 Video</div>
+        <select id="selectVideo" onchange="onVideoChange()">
+          <option value="">— Seleccionar video —</option>
+        </select>
+        <div class="mkv-notice" id="mkvNotice">⚠ Este formato requiere preparación antes de transmitir</div>
+      </div>
+      <div id="prepareSection" style="display:none">
+        <button class="btn btn-warning" id="btnPrepare" onclick="prepareVideo()" style="width:100%">🎞 Preparar video para Chromecast</button>
+        <div class="transcode-box" id="transcodeBox">
+          <div class="tc-label"><span id="tcMode">Preparando…</span><span id="tcPct">0%</span></div>
+          <div class="tc-bar-track"><div class="tc-bar-fill" id="tcBar"></div></div>
+        </div>
+      </div>
+      <div id="optimizeSection" style="display:none">
+        <button class="btn btn-ghost" id="btnOptimize" onclick="optimizeMp4()" style="width:100%;border-color:rgba(79,142,247,.4);color:var(--accent)">⚡ Optimizar MP4 para streaming (recomendado)</button>
+        <div style="font-size:11px;color:var(--text3);margin-top:5px">Mueve el índice al inicio del archivo. Rápido (copia directa). Si el video no inicia, hacé esto primero.</div>
+        <div class="transcode-box" id="optimizeBox">
+          <div class="tc-label"><span id="optMode">Optimizando…</span><span id="optPct">0%</span></div>
+          <div class="tc-bar-track"><div class="tc-bar-fill" id="optBar" style="background:linear-gradient(90deg,var(--accent),var(--accent2))"></div></div>
+        </div>
+      </div>
+      <div>
+        <div class="section-label">💬 Subtítulos</div>
+        <div id="subSection">
+          <select id="selectSrt"><option value="">— Sin subtítulos —</option></select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PASO 3: Transmitir -->
+  <div class="card">
+    <div class="card-header">Transmisión <span class="step">Paso 3</span></div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:13px">
+      <button class="btn btn-success btn-lg" id="btnCast" onclick="startCast()">▶ Iniciar transmisión</button>
+      <div class="player" id="playerControls" style="display:none">
+        <hr>
+        <div class="now-playing">
+          <div class="np-thumb">🎬</div>
+          <div style="flex:1;overflow:hidden">
+            <div class="np-title" id="npTitle">—</div>
+            <div class="np-sub" id="npSrt">Sin subtítulos</div>
+          </div>
+          <div class="np-device" id="npDevice">📡 —</div>
+        </div>
+        <div class="progress-container">
+          <span class="time" id="timeCurrent">0:00</span>
+          <div class="progress-track" onclick="seekFromClick(event)">
+            <div class="progress-fill" id="progressFill"></div>
+            <div class="progress-thumb" id="progressThumb"></div>
+          </div>
+          <span class="time" id="timeTotal">0:00</span>
+        </div>
+        <div class="controls-row">
+          <button class="btn-control" onclick="seekRel(-30)">⏪</button>
+          <button class="btn-control" onclick="seekRel(-10)">⟨10</button>
+          <button class="btn-control play-pause" id="btnPlayPause" onclick="togglePlayPause()">⏸</button>
+          <button class="btn-control" onclick="seekRel(10)">10⟩</button>
+          <button class="btn-control" onclick="seekRel(30)">⏩</button>
+        </div>
+        <div class="volume-row">
+          <span class="volume-icon">🔇</span>
+          <input type="range" min="0" max="1" step="0.05" value="1" oninput="setVolume(this.value)">
+          <span class="volume-icon">🔊</span>
+        </div>
+        <div class="row end"><button class="btn btn-danger" onclick="stopCast()">⏹ Detener</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <div class="card-header">Actividad del servidor
+      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="clearLog()">Limpiar</button>
+    </div>
+    <div class="card-body"><div class="log" id="logContainer"></div></div>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  let selectedDeviceIp = null, castStatus = 'idle', duration = 0, position = 0;
+  let probeData = null, selectedEmbeddedTrack = '', allFiles = [];
+  let serverIP = null, ipOverride = localStorage.getItem('ipOverride') || null;
+
+  const socket = io();
+  socket.on('status', s => { castStatus = s.status; position = s.position||0; duration = s.duration||0; updatePlayerUI(s); });
+  socket.on('transcode-progress', ({ progress, remux }) => {
+    // Could be MKV transcode or MP4 optimize
+    const isMp4Opt = document.getElementById('optimizeBox') && document.getElementById('optimizeSection').style.display !== 'none';
+    if (isMp4Opt && document.getElementById('btnOptimize') && document.getElementById('btnOptimize').disabled) {
+      document.getElementById('optBar').style.width = progress + '%';
+      document.getElementById('optPct').textContent = progress + '%';
+      document.getElementById('optimizeBox').classList.add('active');
+    } else {
+      document.getElementById('tcBar').style.width = progress + '%';
+      document.getElementById('tcPct').textContent = progress + '%';
+      document.getElementById('tcMode').textContent = remux ? '⚡ Remux rápido' : '🔄 Reencoding…';
+      document.getElementById('transcodeBox').classList.add('active');
+    }
+  });
+  socket.on('transcode-done', ({ file, faststart }) => {
+    if (faststart) {
+      log(`MP4 optimizado: ${file}`, 'ok'); toast('¡MP4 optimizado!', 'ok');
+      document.getElementById('optimizeBox').classList.remove('active');
+      const btn = document.getElementById('btnOptimize');
+      if (btn) { btn.textContent = '✓ Ya optimizado'; btn.disabled = true; }
+    } else {
+      log(`Video preparado: ${file}`, 'ok'); toast('¡Listo para transmitir!', 'ok');
+      document.getElementById('transcodeBox').classList.remove('active');
+      const btn = document.getElementById('btnPrepare');
+      btn.textContent = '✓ Video preparado'; btn.className = 'btn btn-ghost'; btn.disabled = true;
+    }
+  });
+  socket.on('transcode-error', ({ error }) => {
+    log('Error preparando: ' + error, 'err'); toast('Error en la preparación', 'err');
+    document.getElementById('transcodeBox').classList.remove('active');
+    document.getElementById('btnPrepare').disabled = false;
+    document.getElementById('btnPrepare').textContent = '🎞 Reintentar preparación';
+  });
+
+  // ── IP ──────────────────────────────────────────────────────────────────
+  async function loadServerInfo() {
+    const r = await fetch('/api/server-info');
+    const { localIP } = await r.json();
+    serverIP = localIP;
+    const display = ipOverride || localIP;
+    document.getElementById('ipDisplay').textContent = display;
+    if (ipOverride) {
+      document.getElementById('ipOverride').value = ipOverride;
+      document.getElementById('ipInfoBox').classList.add('ip-warn');
+    }
+  }
+
+  function getEffectiveIP() { return ipOverride || serverIP || 'localhost'; }
+
+  function toggleIpOverride() {
+    const box = document.getElementById('ipOverrideBox');
+    box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  }
+
+  function saveIpOverride() {
+    const val = document.getElementById('ipOverride').value.trim();
+    if (!val) return;
+    ipOverride = val;
+    localStorage.setItem('ipOverride', val);
+    document.getElementById('ipDisplay').textContent = val;
+    document.getElementById('ipOverrideBox').style.display = 'none';
+    log(`IP manual configurada: ${val}`, 'warn');
+    toast('IP actualizada', 'ok');
+  }
+
+  function clearIpOverride() {
+    ipOverride = null;
+    localStorage.removeItem('ipOverride');
+    document.getElementById('ipDisplay').textContent = serverIP;
+    document.getElementById('ipOverride').value = '';
+    document.getElementById('ipOverrideBox').style.display = 'none';
+    log('IP restaurada a detección automática', 'info');
+  }
+
+  // ── Log ──────────────────────────────────────────────────────────────────
+  function log(msg, type = '') {
+    const c = document.getElementById('logContainer');
+    const ts = new Date().toLocaleTimeString('es-AR', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    const el = document.createElement('div');
+    el.className = 'entry';
+    el.innerHTML = `<span class="ts">${ts}</span><span class="msg ${type}">${msg}</span>`;
+    c.appendChild(el);
+    c.scrollTop = c.scrollHeight;
+  }
+  function clearLog() { document.getElementById('logContainer').innerHTML = ''; }
+
+  // ── Toast ─────────────────────────────────────────────────────────────────
+  let toastTimer;
+  function toast(msg, type = '') {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.className = `show ${type}`;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', 3000);
+  }
+
+  // ── Devices ───────────────────────────────────────────────────────────────
+  async function discoverDevices() {
+    const btn = document.getElementById('btnDiscover');
+    btn.innerHTML = '<span class="spin">⟳</span> Buscando…'; btn.disabled = true;
+    log('Buscando Chromecasts…', 'info');
+    try {
+      const { devices } = await (await fetch('/api/discover')).json();
+      renderDevices(devices);
+      log(`${devices.length} dispositivo(s)`, devices.length ? 'ok' : '');
+    } catch (e) { log('Error: ' + e.message, 'err'); }
+    btn.innerHTML = '🔍 Buscar dispositivos'; btn.disabled = false;
+  }
+
+  function addManualDevice() {
+    const ip = document.getElementById('manualIp').value.trim();
+    if (!ip) return;
+    renderDevices([{ ip, name: `Chromecast (${ip})` }], true);
+    document.getElementById('manualIp').value = '';
+    log(`Dispositivo manual: ${ip}`, 'info');
+  }
+
+  function renderDevices(devices, append = false) {
+    const grid = document.getElementById('deviceGrid');
+    if (!append) grid.innerHTML = '';
+    if (!devices.length && !append) { grid.innerHTML = '<div class="empty-state">No se encontraron dispositivos</div>'; return; }
+    devices.forEach(d => {
+      const card = document.createElement('div');
+      card.className = 'device-card' + (selectedDeviceIp === d.ip ? ' selected' : '');
+      card.innerHTML = `<span style="font-size:19px">📺</span><div><div class="device-name">${d.name}</div><div class="device-ip">${d.ip}</div></div>`;
+      card.onclick = () => {
+        document.querySelectorAll('.device-card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected'); selectedDeviceIp = d.ip;
+        log(`Dispositivo: ${d.name} (${d.ip})`, 'ok'); toast(d.name, 'ok');
+      };
+      grid.appendChild(card);
+    });
+  }
+
+  // ── Files ─────────────────────────────────────────────────────────────────
+  const VIDEO_EXTS = ['.mp4','.mkv','.avi','.mov','.webm','.m4v'];
+  const SUB_EXTS = ['.srt','.vtt'];
+
+  async function loadFiles() {
+    allFiles = await (await fetch('/api/files')).json();
+    const videos = allFiles.filter(f => VIDEO_EXTS.includes(f.ext));
+    const subs = allFiles.filter(f => SUB_EXTS.includes(f.ext));
+    const sel = document.getElementById('selectVideo');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">— Seleccionar video —</option>';
+    videos.forEach(f => { const o = document.createElement('option'); o.value=f.name; o.textContent=`${f.name} (${fmtSize(f.size)})`; sel.appendChild(o); });
+    if (prev) { sel.value = prev; }
+    populateExtSubs(subs);
+    document.getElementById('fileCount').textContent = `${videos.length} video(s), ${subs.length} sub(s)`;
+    log('Archivos actualizados', 'ok');
+    if (sel.value) onVideoChange();
+  }
+
+  function populateExtSubs(subs) {
+    const sel = document.getElementById('selectSrt');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">— Sin subtítulos —</option>';
+    subs.forEach(f => { const o = document.createElement('option'); o.value=f.name; o.textContent=f.name; sel.appendChild(o); });
+    if (prev) sel.value = prev;
+  }
+
+  async function onVideoChange() {
+    const video = document.getElementById('selectVideo').value;
+    const ext = video ? video.slice(video.lastIndexOf('.')).toLowerCase() : '';
+    const isMkv = ['.mkv','.avi','.mov'].includes(ext);
+    const isMp4 = ['.mp4','.m4v'].includes(ext);
+    document.getElementById('mkvNotice').style.display = isMkv ? 'block' : 'none';
+    document.getElementById('prepareSection').style.display = isMkv ? 'block' : 'none';
+    document.getElementById('optimizeSection').style.display = isMp4 ? 'block' : 'none';
+    const btnP = document.getElementById('btnPrepare');
+    btnP.textContent = '🎞 Preparar video para Chromecast';
+    btnP.className = 'btn btn-warning'; btnP.disabled = false;
+    document.getElementById('transcodeBox').classList.remove('active');
+    document.getElementById('optimizeBox').classList.remove('active');
+    const btnO = document.getElementById('btnOptimize');
+    if (btnO) { btnO.textContent = '⚡ Optimizar MP4 para streaming (recomendado)'; btnO.disabled = false; }
+    if (isMkv) {
+      const s = await (await fetch(`/api/transcode-status?file=${encodeURIComponent(video)}`)).json();
+      if (s.ready) { btnP.textContent = '✓ Ya preparado'; btnP.className = 'btn btn-ghost'; btnP.disabled = true; }
+    }
+    if (isMp4) {
+      const s = await (await fetch(`/api/fixmp4-status?file=${encodeURIComponent(video)}`)).json();
+      if (s.ready && btnO) { btnO.textContent = '✓ Ya optimizado'; btnO.disabled = true; }
+    }
+    probeData = null; selectedEmbeddedTrack = '';
+    if (video) {
+      try {
+        const r = await fetch(`/api/probe/${encodeURIComponent(video)}`);
+        if (r.ok) probeData = await r.json();
+      } catch (_) {}
+      renderSubSection();
+      autoMatchSrt(video);
+    } else {
+      renderSubSection();
+    }
+  }
+
+  function renderSubSection() {
+    const section = document.getElementById('subSection');
+    const embTracks = probeData?.subtitleTracks || [];
+    const extSubs = allFiles.filter(f => SUB_EXTS.includes(f.ext));
+    let html = '';
+    if (embTracks.length > 0) {
+      html += `<div class="sub-tracks">`;
+      html += `<div class="sub-track-item selected" onclick="selSubTrack('',this)"><input type="radio" name="st" checked> Sin subtítulos</div>`;
+      embTracks.forEach(t => {
+        html += `<div class="sub-track-item" onclick="selSubTrack('${t.index}',this)"><input type="radio" name="st"> ${t.title} <span class="sub-lang">${t.language} · ${t.codec}</span></div>`;
+      });
+      html += `</div>`;
+      if (extSubs.length) {
+        html += `<div class="section-label" style="margin-top:10px;margin-bottom:5px">O .srt externo</div>`;
+        html += `<select id="selectSrt" onchange="if(this.value)selSubTrack('ext',null)"><option value="">— Sin externo —</option>`;
+        extSubs.forEach(f => { html += `<option value="${f.name}">${f.name}</option>`; });
+        html += `</select>`;
+      }
+    } else {
+      html = `<select id="selectSrt"><option value="">— Sin subtítulos —</option>`;
+      extSubs.forEach(f => { html += `<option value="${f.name}">${f.name}</option>`; });
+      html += `</select>`;
+    }
+    section.innerHTML = html;
+  }
+
+  function selSubTrack(index, el) {
+    document.querySelectorAll('.sub-track-item').forEach(i => i.classList.remove('selected'));
+    if (el) { el.classList.add('selected'); el.querySelector('input[type=radio]').checked = true; }
+    selectedEmbeddedTrack = index;
+    const srtSel = document.getElementById('selectSrt');
+    if (srtSel && index !== 'ext') srtSel.value = '';
+  }
+
+  function autoMatchSrt(video) {
+    const base = video.replace(/\.[^.]+$/,'').toLowerCase();
+    const sel = document.getElementById('selectSrt');
+    if (!sel) return;
+    for (let i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].value.toLowerCase().replace(/\.[^.]+$/,'') === base) {
+        sel.value = sel.options[i].value;
+        log(`Sub auto-detectado: ${sel.options[i].value}`, 'info');
+        break;
+      }
+    }
+  }
+
+  function fmtSize(b) { return b > 1e9 ? (b/1e9).toFixed(1)+' GB' : (b/1e6).toFixed(0)+' MB'; }
+
+  // ── Prepare ───────────────────────────────────────────────────────────────
+  async function prepareVideo() {
+    const video = document.getElementById('selectVideo').value;
+    if (!video) { toast('Seleccioná un video', 'err'); return; }
+    const btn = document.getElementById('btnPrepare');
+    btn.innerHTML = '<span class="spin">⟳</span> Preparando…'; btn.disabled = true;
+    log(`Preparando: ${video}`, 'info');
+    try {
+      const r = await fetch('/api/prepare', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ videoFile: video }),
+      });
+      const data = await r.json();
+      if (data.ready) {
+        btn.textContent = '✓ Ya preparado'; btn.className = 'btn btn-ghost';
+        log('Ya estaba preparado', 'ok');
+      } else if (data.started) {
+        log(data.remux ? '⚡ Remux (H.264 → MP4, muy rápido)' : '🔄 Reencoding (puede tardar minutos)', 'info');
+      }
+    } catch (e) { log('Error: ' + e.message, 'err'); btn.disabled = false; btn.textContent = '🎞 Preparar video para Chromecast'; }
+  }
+
+  // ── Cast ──────────────────────────────────────────────────────────────────
+  async function startCast() {
+    const deviceIp = selectedDeviceIp;
+    const videoFile = document.getElementById('selectVideo').value;
+    const srtSel = document.getElementById('selectSrt');
+    const srtFile = (srtSel && selectedEmbeddedTrack !== 'ext') ? srtSel.value : '';
+    const embeddedSub = (selectedEmbeddedTrack && selectedEmbeddedTrack !== 'ext') ? selectedEmbeddedTrack : '';
+
+    if (!deviceIp) { toast('Seleccioná un dispositivo', 'err'); return; }
+    if (!videoFile) { toast('Seleccioná un video', 'err'); return; }
+
+    const btn = document.getElementById('btnCast');
+    btn.innerHTML = '<span class="spin">⟳</span> Conectando…'; btn.disabled = true;
+    log(`Cast → ${deviceIp} | ${videoFile} | IP servidor: ${getEffectiveIP()}`, 'info');
+
+    try {
+      const body = { deviceIp, videoFile, srtFile, embeddedSubTrack: embeddedSub };
+      // Si hay override de IP, pasarlo al servidor para que construya las URLs
+      if (ipOverride) body.ipOverride = ipOverride;
+
+      const r = await fetch('/api/cast', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body),
+      });
+      const data = await r.json();
+
+      if (r.status === 202 && data.needsTranscode) {
+        toast('Primero preparás el video ↑', 'warn');
+        log('Usá "Preparar" antes de transmitir', 'warn');
+        btn.innerHTML = '▶ Iniciar transmisión'; btn.disabled = false; return;
+      }
+      if (!r.ok) throw new Error(data.error);
+
+      log(`Video URL: ${data.videoUrl}`, 'info');
+      if (data.subtitleUrl) log(`Sub URL: ${data.subtitleUrl}`, 'info');
+      log('✓ Transmisión iniciada', 'ok');
+      toast('¡Transmitiendo!', 'ok');
+      showPlayer(videoFile, srtFile || (embeddedSub ? `Track ${embeddedSub}` : null), deviceIp);
+    } catch (e) {
+      log('Error: ' + e.message, 'err'); toast(e.message, 'err');
+      btn.innerHTML = '▶ Iniciar transmisión'; btn.disabled = false;
+    }
+  }
+
+  function showPlayer(videoFile, sub, deviceIp) {
+    document.getElementById('playerControls').style.display = 'flex';
+    document.getElementById('npTitle').textContent = videoFile.replace(/\.[^.]+$/,'');
+    document.getElementById('npSrt').textContent = sub ? `💬 ${sub}` : 'Sin subtítulos';
+    document.getElementById('npDevice').textContent = `📡 ${deviceIp}`;
+    document.getElementById('btnCast').innerHTML = '↺ Cambiar'; document.getElementById('btnCast').disabled = false;
+    document.getElementById('btnPlayPause').textContent = '⏸';
+  }
+
+  async function togglePlayPause() {
+    if (castStatus === 'paused') { await fetch('/api/play',{method:'POST'}); document.getElementById('btnPlayPause').textContent = '⏸'; }
+    else { await fetch('/api/pause',{method:'POST'}); document.getElementById('btnPlayPause').textContent = '▶'; }
+  }
+  async function seekRel(s) { await fetch('/api/seek',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seconds:Math.max(0,position+s)})}); }
+  function seekFromClick(e) {
+    if (!duration) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    fetch('/api/seek',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seconds:((e.clientX-r.left)/r.width)*duration})});
+  }
+  async function setVolume(v) { await fetch('/api/volume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({level:parseFloat(v)})}); }
+  async function stopCast() {
+    await fetch('/api/stop',{method:'POST'});
+    document.getElementById('playerControls').style.display = 'none';
+    document.getElementById('btnCast').innerHTML = '▶ Iniciar transmisión'; document.getElementById('btnCast').disabled = false;
+    log('Transmisión detenida', 'info'); toast('Detenido');
+  }
+
+  function updatePlayerUI(s) {
+    const labels = {idle:'Inactivo',connecting:'Conectando…',casting:'Transmitiendo',paused:'Pausado',stopped:'Detenido'};
+    document.getElementById('statusDot').className = 'status-dot '+(s.status||'');
+    document.getElementById('statusText').textContent = labels[s.status]||s.status;
+    if (s.duration > 0) {
+      const pct = ((s.position||0)/s.duration)*100;
+      document.getElementById('progressFill').style.width = pct+'%';
+      document.getElementById('progressThumb').style.left = pct+'%';
+      document.getElementById('timeCurrent').textContent = fmtTime(s.position);
+      document.getElementById('timeTotal').textContent = fmtTime(s.duration);
+    }
+    if (s.status==='casting') document.getElementById('btnPlayPause').textContent='⏸';
+    else if (s.status==='paused') document.getElementById('btnPlayPause').textContent='▶';
+  }
+
+  function fmtTime(sec) {
+    if (!sec) return '0:00';
+    const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60).toString().padStart(2,'0'), s=Math.floor(sec%60).toString().padStart(2,'0');
+    return h?`${h}:${m}:${s}`:`${m}:${s}`;
+  }
+
+  async function optimizeMp4() {
+    const video = document.getElementById('selectVideo').value;
+    if (!video) { toast('Seleccioná un video', 'err'); return; }
+    const btn = document.getElementById('btnOptimize');
+    btn.innerHTML = '<span class="spin">⟳</span> Optimizando…'; btn.disabled = true;
+    document.getElementById('optimizeBox').classList.add('active');
+    log(`Optimizando MP4: ${video}`, 'info');
+    try {
+      const r = await fetch('/api/fix-mp4', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ videoFile: video }),
+      });
+      const data = await r.json();
+      if (data.ready || data.skipped) {
+        btn.textContent = '✓ Ya optimizado'; 
+        document.getElementById('optimizeBox').classList.remove('active');
+        log('Ya estaba optimizado', 'ok');
+      } else if (data.started) {
+        log('⚡ Moviendo moov atom al inicio (copia rápida)…', 'info');
+      }
+    } catch (e) { log('Error: ' + e.message, 'err'); btn.disabled = false; }
+  }
+
+  // Init
+  loadServerInfo();
+  loadFiles();
+  log('ChromeCaster listo.', 'info');
+</script>
+</body>
+</html>
