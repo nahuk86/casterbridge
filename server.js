@@ -229,6 +229,34 @@ app.get('/api/files', (req, res) => {
   res.json(files);
 });
 
+
+// ─── Detectar encoder GPU disponible ─────────────────────────────────────────
+let _gpuEncoderCache = undefined; // null = tested, none found
+
+async function detectGpuEncoder() {
+  if (_gpuEncoderCache !== undefined) return _gpuEncoderCache;
+  const candidates = ['h264_nvenc', 'h264_qsv', 'h264_amf'];
+  const { execFile } = require('child_process');
+  const ffmpegPath = ffmpeg.getFfmpegPath ? ffmpeg.getFfmpegPath() : 'ffmpeg';
+
+  for (const enc of candidates) {
+    const found = await new Promise(resolve => {
+      execFile(ffmpegPath, [
+        '-f', 'lavfi', '-i', 'nullsrc=s=64x64:d=1',
+        '-c:v', enc, '-f', 'null', '-'
+      ], { timeout: 8000 }, (err) => resolve(!err));
+    });
+    if (found) {
+      console.log(`[GPU] Encoder disponible: ${enc}`);
+      _gpuEncoderCache = enc;
+      return enc;
+    }
+  }
+  console.log('[GPU] Sin encoder GPU, se usara CPU');
+  _gpuEncoderCache = null;
+  return null;
+}
+
 // ─── API: preparar MKV ────────────────────────────────────────────────────────
 app.post('/api/prepare', async (req, res) => {
   const { videoFile } = req.body;
@@ -248,6 +276,7 @@ app.post('/api/prepare', async (req, res) => {
   state.activeTranscode = { file: videoFile, cachePath };
 
   let videoCodec = 'libx264', audioCodec = 'aac', totalDuration = 0;
+  let gpuEncoder = null;
   try {
     const meta = await probeFile(filePath);
     totalDuration = parseFloat(meta.format?.duration || 0);
@@ -255,11 +284,25 @@ app.post('/api/prepare', async (req, res) => {
     const as = meta.streams.find(s => s.codec_type === 'audio');
     if (vs?.codec_name === 'h264') videoCodec = 'copy';
     if (as?.codec_name === 'aac') audioCodec = 'copy';
-    console.log(`[Prepare] ${videoFile}: video=${videoCodec} audio=${audioCodec}`);
   } catch (_) {}
+
+  // Detect GPU encoder if we need to reencode
+  if (videoCodec === 'libx264') {
+    gpuEncoder = await detectGpuEncoder();
+    if (gpuEncoder) {
+      videoCodec = gpuEncoder;
+      console.log(`[Prepare] GPU encoder: ${gpuEncoder}`);
+    } else {
+      console.log('[Prepare] No GPU encoder found, using CPU (libx264 fast)');
+    }
+  }
+  console.log(`[Prepare] ${videoFile}: video=${videoCodec} audio=${audioCodec}`);
 
   const outputOptions = ['-movflags +faststart', '-avoid_negative_ts make_zero', '-map 0:v:0', '-map 0:a:0'];
   if (videoCodec === 'libx264') outputOptions.push('-preset fast', '-crf 23');
+  if (videoCodec === 'h264_nvenc') outputOptions.push('-preset p4', '-cq 23', '-rc vbr', '-b:v 0');
+  if (videoCodec === 'h264_qsv')  outputOptions.push('-preset fast', '-global_quality 23');
+  if (videoCodec === 'h264_amf')  outputOptions.push('-quality speed', '-qp_i 23', '-qp_p 23');
 
   ffmpeg(filePath)
     .videoCodec(videoCodec).audioCodec(audioCodec)
@@ -295,6 +338,12 @@ app.get('/api/transcode-status', (req, res) => {
   res.json({ ready, transcoding: state.transcoding, progress: state.transcodingProgress });
 });
 
+
+
+app.get('/api/gpu-info', async (req, res) => {
+  const enc = await detectGpuEncoder();
+  res.json({ encoder: enc, available: !!enc });
+});
 
 // ─── API: fix MP4 (mover moov atom al inicio con faststart) ──────────────────
 app.post('/api/fix-mp4', async (req, res) => {
@@ -526,9 +575,14 @@ async function startCast(deviceIp, videoUrl, subtitleUrl, videoFile) {
           if (err) { console.error('[Cast] Load error:', err.message); return reject(err); }
           console.log('[Cast] Media cargada, estado:', status?.playerState, '| idleReason:', status?.idleReason || '-');
           console.log('[Cast] Status detail:', JSON.stringify({ playerState: status?.playerState, idleReason: status?.idleReason, extendedStatus: status?.extendedStatus }));
-          state.mediaSession = status; state.status = 'casting';
+          state.mediaSession = status;
           state.duration = status?.media?.duration || 0;
-          emitStatus(); resolve(status);
+          // Auto-play: DefaultMediaReceiver arranca en PAUSED
+          player.play(() => {
+            state.status = 'casting';
+            emitStatus();
+          });
+          resolve(status);
         });
 
         player.on('status', s => {

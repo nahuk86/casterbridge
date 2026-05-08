@@ -178,6 +178,10 @@
         <div class="mkv-notice" id="mkvNotice">⚠ Este formato requiere preparación antes de transmitir</div>
       </div>
       <div id="prepareSection" style="display:none">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+          <span style="font-size:11px;color:var(--text3)">Encoder:</span>
+          <span id="gpuBadge" style="font-size:11px;background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:2px 8px;color:var(--text3)">detectando…</span>
+        </div>
         <button class="btn btn-warning" id="btnPrepare" onclick="prepareVideo()" style="width:100%">🎞 Preparar video para Chromecast</button>
         <div class="transcode-box" id="transcodeBox">
           <div class="tc-label"><span id="tcMode">Preparando…</span><span id="tcPct">0%</span></div>
@@ -643,7 +647,29 @@
   // Init
   loadServerInfo();
   loadFiles();
+  detectGpu();
   log('ChromeCaster listo.', 'info');
+
+  async function detectGpu() {
+    try {
+      const r = await fetch('/api/gpu-info');
+      const { encoder, available } = await r.json();
+      const badge = document.getElementById('gpuBadge');
+      if (!badge) return;
+      if (available) {
+        const labels = { h264_nvenc: '⚡ NVIDIA GPU', h264_qsv: '⚡ Intel GPU', h264_amf: '⚡ AMD GPU' };
+        badge.textContent = labels[encoder] || encoder;
+        badge.style.background = 'rgba(61,214,140,.1)';
+        badge.style.borderColor = 'rgba(61,214,140,.4)';
+        badge.style.color = 'var(--success)';
+        log('Encoder GPU detectado: ' + encoder, 'ok');
+      } else {
+        badge.textContent = '🖥 CPU (libx264)';
+        badge.style.color = 'var(--text3)';
+        log('Sin GPU encoder, se usará CPU', 'info');
+      }
+    } catch(_) {}
+  }
 </script>
 </body>
 </html>
